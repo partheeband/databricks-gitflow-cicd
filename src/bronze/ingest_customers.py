@@ -3,3 +3,4 @@ def validate_customer(customer_id, customer_name):
         return False
 
     return bool(customer_name)
+test
