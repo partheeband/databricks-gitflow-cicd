@@ -1,0 +1,26 @@
+resources:
+  jobs:
+    Pricing_Data_Validation_Dashboard_Refresh:
+      name: Pricing_Data_Validation_Dashboard_Refresh
+      schedule:
+        quartz_cron_expression: 0 0 3 * * ?
+        timezone_id: UTC
+        pause_status: PAUSED
+      tasks:
+        - task_key: refresh_dashboard
+          dashboard_task:
+            dashboard_id: ${resources.dashboards.Pricing_Data_Validation.id}
+      queue:
+        enabled: true
+      tags:
+        dpai_env: ${var.dpai_env}
+        dpai_project: RGM
+        dpai_service: dp_workflow
+        dpai_type: global_dataproducts
+        dpai_ver: dp_tag_v1
+        vertical: "'Dashboard_Refresh'"
+      run_as:
+        user_name: ${var.run_as_user}
+      permissions:
+        - group_name: KEN-ET-ADB-RGM-DATA_ENGINEER
+          level: CAN_MANAGE

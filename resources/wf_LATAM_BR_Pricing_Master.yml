@@ -1,0 +1,290 @@
+resources:
+  jobs:
+    wf_LATAM_BR_Pricing_Master:
+      name: wf_LATAM_BR_Pricing_Master
+
+      # Daily at 11:30 AM IST
+      # Keep paused until testing is complete
+      schedule:
+        quartz_cron_expression: 0 30 11 * * ?
+        timezone_id: Asia/Calcutta
+        pause_status: UNPAUSED
+
+      tasks:
+
+        # ==========================================
+        # 1. CHECK SOURCE UPDATES
+        # ==========================================
+        - task_key: Check_Source_Updates
+          notebook_task:
+            notebook_path: /Workspace/Shared/RGMDataCubeDAB/files/src/latam/00_utilities/check_source_updates
+            source: WORKSPACE
+
+          job_cluster_key: LATAM_BR_Pricing_DataLoad_Job_Compute
+
+        # ==========================================
+        # 2. CHECK WHETHER ANY FACT SHOULD RUN
+        # ==========================================
+        - task_key: Check_Any_Load
+          depends_on:
+            - task_key: Check_Source_Updates
+
+          condition_task:
+            op: EQUAL_TO
+            left: "{{tasks.Check_Source_Updates.values.run_any}}"
+            right: "true"
+
+        # ==========================================
+        # 3. BRONZE DATA LOAD
+        # ==========================================
+        - task_key: Bronze_DataLoad
+          depends_on:
+            - task_key: Check_Any_Load
+              outcome: "true"
+
+          notebook_task:
+            notebook_path: /Workspace/Shared/RGMDataCubeDAB/files/src/latam/01_bronze/snowflake_ingest_all_tables
+            source: WORKSPACE
+
+          job_cluster_key: LATAM_BR_Pricing_DataLoad_Job_Compute
+
+          libraries:
+            - pypi:
+                package: azure-identity
+            - pypi:
+                package: azure-keyvault-secrets
+            - pypi:
+                package: azure-storage-file-datalake==12.14.0
+            - pypi:
+                package: pyaml
+            - pypi:
+                package: sharepy
+
+        # ==========================================
+        # 4. DIMENSION DATA LOAD
+        # ==========================================
+        - task_key: Dim_DataLoad
+          depends_on:
+            - task_key: Bronze_DataLoad
+
+          run_job_task:
+            job_id: ${resources.jobs.wf_LATAM_Pricing_Dim_DataLoad.id}
+            job_parameters:
+              MARKET: "{{job.parameters.MARKET}}"
+
+        # ==========================================
+        # 5. FACT DATA LOAD
+        # ==========================================
+        - task_key: Fact_DataLoad
+          depends_on:
+            - task_key: Dim_DataLoad
+
+          run_job_task:
+            job_id: ${resources.jobs.wf_LATAM_BR_Pricing_Fact_DataLoad.id}
+
+            job_parameters:
+              MARKET: "{{job.parameters.MARKET}}"
+
+              EXECUTE_SELLOUT: "{{tasks.Check_Source_Updates.values.sellout}}"
+              EXECUTE_SHIPMENTS: "{{tasks.Check_Source_Updates.values.shipments}}"
+              EXECUTE_SELLIN: "{{tasks.Check_Source_Updates.values.sellin}}"
+              EXECUTE_LIST_PRICE: "{{tasks.Check_Source_Updates.values.list_price}}"
+              EXECUTE_GUARDRAILS: "{{tasks.Check_Source_Updates.values.guardrails}}"
+
+              EXECUTE_SELLOUT_SOURCES: "{{tasks.Check_Source_Updates.values.sellout_sources}}"
+
+        # ==========================================
+        # 6. CREATE GOLD VIEWS
+        # ==========================================
+        - task_key: Creation_of_BR_Views
+          depends_on:
+            - task_key: Fact_DataLoad
+
+          notebook_task:
+            notebook_path: /Workspace/Shared/RGMDataCubeDAB/files/src/latam/03_gold/latam_br_views
+            source: WORKSPACE
+
+          job_cluster_key: LATAM_BR_Pricing_DataLoad_Job_Compute
+
+        # ==========================================
+        # 7. NULL PROFILING
+        # ==========================================
+        - task_key: BR_Views_Null_Profiling
+          depends_on:
+            - task_key: Creation_of_BR_Views
+
+          notebook_task:
+            notebook_path: /Workspace/Shared/RGMDataCubeDAB/files/src/latam/05_recon/latam_br_dq_null_profiling
+            source: WORKSPACE
+
+          job_cluster_key: LATAM_BR_Pricing_DataLoad_Job_Compute
+
+        # ==========================================
+        # 8. DASHBOARD TABLE REFRESH
+        # ==========================================
+        - task_key: BR_Pricing_Data_Validation_Dashboard_TBL_Refresh
+          depends_on:
+            - task_key: BR_Views_Null_Profiling
+
+          notebook_task:
+            notebook_path: /Workspace/Shared/RGMDataCubeDAB/files/src/latam/04_dashboard_tbl_refresh/BR_Pricing_Data_Validation_Dashboard_TBL_Refresh
+            source: WORKSPACE
+
+          job_cluster_key: LATAM_BR_Pricing_DataLoad_Job_Compute
+
+        # ==========================================
+        # 9. FAILURE EMAIL
+        # ==========================================
+        - task_key: Email_Alert_Failure
+          depends_on:
+            - task_key: Check_Source_Updates
+            - task_key: Bronze_DataLoad
+            - task_key: Dim_DataLoad
+            - task_key: Fact_DataLoad
+            - task_key: Creation_of_BR_Views
+            - task_key: BR_Views_Null_Profiling
+            - task_key: BR_Pricing_Data_Validation_Dashboard_TBL_Refresh
+
+          run_if: AT_LEAST_ONE_FAILED
+
+          notebook_task:
+            notebook_path: /Workspace/Shared/RGMDataCubeDAB/files/src/na/00_utilities/Email_Alert_Failure
+
+            base_parameters:
+              run_id: "{{job.run_id}}"
+              receivers: "{{job.parameters.receivers}}"
+              subject: "{{job.parameters.job_failure_email_subject}}"
+              body: "{{job.parameters.job_failure_email_body}}"
+
+            source: WORKSPACE
+
+          job_cluster_key: LATAM_BR_Pricing_DataLoad_Job_Compute
+
+        # ==========================================
+        # 10. SUCCESS EMAIL
+        # ==========================================
+        - task_key: Email_Alert_Success
+          depends_on:
+            - task_key: BR_Pricing_Data_Validation_Dashboard_TBL_Refresh
+
+          notebook_task:
+            notebook_path: /Workspace/Shared/RGMDataCubeDAB/files/src/na/00_utilities/Email_Alert_Success
+
+            base_parameters:
+              receivers: "{{job.parameters.receivers}}"
+              subject: "{{job.parameters.job_success_email_subject}}"
+              body: "{{job.parameters.job_success_email_body}}"
+
+            source: WORKSPACE
+
+          job_cluster_key: LATAM_BR_Pricing_DataLoad_Job_Compute
+
+      # ==========================================
+      # JOB CLUSTER
+      # ==========================================
+      job_clusters:
+        - job_cluster_key: LATAM_BR_Pricing_DataLoad_Job_Compute
+          new_cluster:
+            cluster_name: ""
+            spark_version: 16.4.x-scala2.12
+
+            azure_attributes:
+              first_on_demand: 1
+              availability: SPOT_WITH_FALLBACK_AZURE
+              spot_bid_max_price: -1
+
+            node_type_id: Standard_DS3_v2
+            driver_node_type_id: Standard_DS3_v2
+
+            spark_env_vars:
+              PYSPARK_PYTHON: /databricks/python3/bin/python3
+
+            enable_elastic_disk: true
+            data_security_mode: DATA_SECURITY_MODE_STANDARD
+            runtime_engine: STANDARD
+            kind: CLASSIC_PREVIEW
+            is_single_node: false
+
+            autoscale:
+              min_workers: 1
+              max_workers: 4
+
+      # ==========================================
+      # TAGS
+      # ==========================================
+      tags:
+        dpai_env: ${var.dpai_env}
+        dpai_project: RGM_LATAM
+        dpai_service: dp_workflow
+        dpai_type: global_dataproducts
+        dpai_ver: dp_tag_v1
+        vertical: "'Master_Pipeline'"
+
+      queue:
+        enabled: true
+
+      # ==========================================
+      # MASTER JOB PARAMETERS
+      # ==========================================
+      parameters:
+        - name: MARKET
+          default: BR
+
+        # Possible values: "AUTO", "MANUAL"
+        # AUTO   : Detect source changes automatically
+        # MANUAL : Execute facts using REQUEST_* parameters
+        - name: EXECUTION_MODE
+          default: AUTO
+
+        # Possible values: "true", "false"
+        # true  : Run fact in MANUAL mode
+        # false : Skip unless source updates are detected in AUTO mode
+        - name: REQUEST_SELLOUT
+          default: "false"
+
+        - name: REQUEST_SHIPMENTS
+          default: "false"
+
+        - name: REQUEST_SELLIN
+          default: "false"
+
+        - name: REQUEST_LIST_PRICE
+          default: "false"
+
+        - name: REQUEST_GUARDRAILS
+          default: "false"
+
+        # Manual Sellout source selection
+        # Values: ALL, IQVIA, MARKET_TRACK, SCANNTECH, POS
+        # Multiple: IQVIA,SCANNTECH
+        # Ignored in AUTO mode
+        - name: REQUEST_SELLOUT_SOURCES
+          default: ALL
+        
+        - name: receivers
+          default: |
+            parthd2@kenvue.com,
+            ssahoo07@kenvue.com,
+            sainap01@kenvue.com
+        
+        - name: job_success_email_subject
+          default: |
+            ✔ {env} ⚠️ Alert: RGM LATAM Data of wf_LATAM_BR_Pricing_Master for {formatted_today_date} Now Available
+        - name: job_success_email_body
+          default: |
+            <p>Hi All,</p> <p>The batch of <em>RGM LATAM Data</em> of wf_LATAM_BR_Pricing_Master has been successfully completed, and the data is now available for {formatted_today_date}.</p> <p><strong>Note:</strong> The next batch is scheduled for {next_week_monday}.</p> <p>Thanks &amp; Regards,<br>Data Products Team</p>
+            
+        - name: job_failure_email_subject
+          default: |
+            ❌ {env} ⚠️ Urgent: wf_LATAM_BR_Pricing_Master Failure Notification
+        - name: job_failure_email_body
+          default: |
+            <p>Dear Team,</p>  <p>we are observing a failure case for the <strong> wf_LATAM_BR_Pricing_Master </strong> run today. </p> <p><strong>please find the details below:</strong></p> <ul>     <li><strong>Pipeline Name:</strong> wf_LATAM_BR_Pricing_Master  </li>     <li><strong>Failure Time:</strong> {current_date}</li>     <li><strong>Failed Source(s):</strong>     {failed_sources_html}     </li>     <li><strong>Current Status:</strong> Under Investigation</li> </ul>  <p>We are working on the resolution and share the update at the earliest.</p>  <p>If you have any immediate concerns or require assistance, please do not hesitate to reach out.</p>  <p>Thank you for your understanding.</p>  <p>Best regards,<br> Data Products Team <br> </p>
+
+
+      run_as:
+        user_name: ${var.run_as_user}
+
+      permissions:
+        - group_name: KEN-ET-ADB-RGM-DATA_ENGINEER
+          level: CAN_MANAGE

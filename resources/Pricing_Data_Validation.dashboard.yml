@@ -1,0 +1,15 @@
+variables:
+  warehouse_id:
+    lookup:
+      warehouse: "SQL Pro"
+
+resources:
+  dashboards:
+    Pricing_Data_Validation:
+      display_name: "Pricing Data Validation"
+      warehouse_id: ${var.warehouse_id}
+      file_path: ../src/dashboard/Pricing Data Validation.lvdash.json # path to your dashboard which you store on git together with that databricks.yml bundle
+      parent_path: /Workspace/Shared/RGMDataCubeDAB/files/dashboard
+      permissions:
+        - group_name: KEN-ET-ADB-RGM-DATA_ENGINEER
+          level: CAN_MANAGE
