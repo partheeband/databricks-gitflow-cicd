@@ -3,8 +3,6 @@
 # [tool.databricks.environment]
 # environment_version = "6"
 # ///
-# Databricks notebook source
-
 import sys
 from pathlib import Path
 
@@ -12,7 +10,12 @@ project_root = Path.cwd().parent
 
 sys.path.insert(0, str(project_root))
 
+# COMMAND ----------
+
 from src.bronze.ingest_customers import validate_customer
+
+# COMMAND ----------
+
 
 
 customers = [
