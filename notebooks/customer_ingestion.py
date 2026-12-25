@@ -13,6 +13,8 @@ project_root = Path.cwd().parent
 sys.path.insert(0, str(project_root))
 
 from src.bronze.ingest_customers import validate_customer
+
+
 customers = [
     (101, "Partheeban"),
     (102, ""),
