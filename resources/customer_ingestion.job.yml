@@ -1,0 +1,15 @@
+resources:
+  jobs:
+    customer_ingestion:
+      name: customer-ingestion-${bundle.target}
+
+      tasks:
+        - task_key: ingest_customers
+          notebook_task:
+            notebook_path: ../notebooks/customer_ingestion.py
+          environment_key: default
+
+      environments:
+        - environment_key: default
+          spec:
+            environment_version: "4"

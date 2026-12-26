@@ -1,0 +1,46 @@
+name: Deploy Databricks DEV
+
+on:
+  push:
+    branches:
+      - develop
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: databricks-dev-deployment
+  cancel-in-progress: false
+
+jobs:
+  deploy-dev:
+    name: Deploy to DEV
+    runs-on: ubuntu-latest
+
+    environment:
+      name: dev
+
+    env:
+      DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
+      DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Databricks CLI
+        uses: databricks/setup-cli@main
+
+      - name: Validate Databricks Bundle
+        run: |
+          databricks bundle validate -t dev
+
+      - name: Deploy Databricks Bundle to DEV
+        run: |
+          databricks bundle deploy -t dev
+
+      - name: Run DEV smoke test
+        run: |
+          databricks bundle run customer_ingestion -t dev
