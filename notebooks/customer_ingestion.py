@@ -32,7 +32,3 @@ for customer_id, customer_name in customers:
         f"Name: {customer_name}, "
         f"Valid: {is_valid}"
     )
-
-# COMMAND ----------
-
-raise RuntimeError("Simulated v1.0.1 production incident: bad deployment")
