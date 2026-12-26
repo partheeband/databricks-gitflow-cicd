@@ -1,0 +1,46 @@
+name: Deploy Databricks QA
+
+on:
+  push:
+    branches:
+      - 'release/**'
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: databricks-qa-deployment
+  cancel-in-progress: false
+
+jobs:
+  deploy-qa:
+    name: Deploy to QA
+    runs-on: ubuntu-latest
+
+    environment:
+      name: qa
+
+    env:
+      DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
+      DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Databricks CLI
+        uses: databricks/setup-cli@main
+
+      - name: Validate Databricks Bundle
+        run: |
+          databricks bundle validate -t qa
+
+      - name: Deploy Databricks Bundle to QA
+        run: |
+          databricks bundle deploy -t qa
+
+      - name: Run QA smoke test
+        run: |
+          databricks bundle run customer_ingestion -t qa
