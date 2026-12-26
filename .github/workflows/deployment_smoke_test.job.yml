@@ -1,0 +1,15 @@
+resources:
+  jobs:
+    deployment_smoke_test:
+      name: deployment-smoke-test-${bundle.target}
+
+      tasks:
+        - task_key: smoke_test_validation
+          notebook_task:
+            notebook_path: ../notebooks/deployment_smoke_test
+          environment_key: default
+
+      environments:
+        - environment_key: default
+          spec:
+            environment_version: "4"
