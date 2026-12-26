@@ -35,4 +35,8 @@ for customer_id, customer_name in customers:
 
 # COMMAND ----------
 
+print("Mocking RunTime Failure")
+
+# COMMAND ----------
+
 raise RuntimeError("Simulated v1.0.1 production incident: bad deployment")
