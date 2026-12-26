@@ -6,7 +6,7 @@ resources:
       tasks:
         - task_key: smoke_test_validation
           notebook_task:
-            notebook_path: ../notebooks/notebooks/deployment_smoke_test.ipynb
+            notebook_path: ../notebooks/deployment_smoke_test.ipynb
           environment_key: default
 
       environments:
