@@ -1,0 +1,46 @@
+name: Deploy Databricks PROD
+
+on:
+  push:
+    branches:
+      - main
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: databricks-prod-deployment
+  cancel-in-progress: false
+
+jobs:
+  deploy-prod:
+    name: Deploy to PROD
+    runs-on: ubuntu-latest
+
+    environment:
+      name: prod
+
+    env:
+      DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
+      DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Databricks CLI
+        uses: databricks/setup-cli@main
+
+      - name: Validate PROD bundle
+        run: |
+          databricks bundle validate -t prod
+
+      - name: Deploy Databricks Bundle to PROD
+        run: |
+          databricks bundle deploy -t prod
+
+      - name: Run PROD smoke test
+        run: |
+          databricks bundle run customer_ingestion -t prod
