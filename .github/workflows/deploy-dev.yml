@@ -43,4 +43,4 @@ jobs:
 
       - name: Run DEV smoke test
         run: |
-          databricks bundle run customer_ingestion -t dev
+          databricks bundle run deployment_smoke_test -t dev

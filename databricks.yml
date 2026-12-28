@@ -4,22 +4,32 @@ bundle:
 include:
   - resources/*.yml
 
+variables:
+  catalog:
+    description: Unity Catalog name for the target environment
+  schema:
+    description: Schema name inside the environment catalog
+    default: default
+
 targets:
   dev:
     mode: development
     default: true
-
+    variables:
+      catalog: cicd_dev
     workspace:
       root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}
 
   qa:
     mode: production
-
+    variables:
+      catalog: cicd_qa
     workspace:
       root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}
 
   prod:
     mode: production
-
+    variables:
+      catalog: cicd_prod
     workspace:
       root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}

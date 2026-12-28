@@ -43,4 +43,4 @@ jobs:
 
       - name: Run QA smoke test
         run: |
-          databricks bundle run customer_ingestion -t qa
+          databricks bundle run deployment_smoke_test -t qa
